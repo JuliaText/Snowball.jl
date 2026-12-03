@@ -1,5 +1,4 @@
 module Snowball
-using Languages
 using WordTokenizers
 using Snowball_jll
 
@@ -21,7 +20,7 @@ function stemmer_types()
     cptr = ccall((:sb_stemmer_list, libstemmer), Ptr{Ptr{UInt8}}, ())
     (C_NULL == cptr) && error("error getting stemmer types")
 
-    stypes = AbstractString[]
+    stypes = String[]
     i = 1
     while true
         name_ptr = unsafe_load(cptr, i)
@@ -42,11 +41,13 @@ mutable struct Stemmer
     alg::String
     enc::String
 
-    function Stemmer(stemmer_type, charenc=UTF_8)
+    function Stemmer(stemmer_type::AbstractString, charenc::AbstractString=UTF_8)
+        stemmer_type = String(stemmer_type)
+        charenc = String(charenc)
         cptr = ccall((:sb_stemmer_new, libstemmer),
                     Ptr{Cvoid},
                     (Ptr{UInt8}, Ptr{UInt8}),
-                    String(stemmer_type), String(charenc))
+                    stemmer_type, charenc)
 
         if cptr == C_NULL
             if charenc == UTF_8
@@ -62,7 +63,7 @@ mutable struct Stemmer
     end
 end
 
-Base.show(io::IO, stm::Stemmer) = println(io, "Stemmer algorithm:$(stm.alg) encoding:$(stm.enc)")
+Base.show(io::IO, stm::Stemmer) = print(io, "Stemmer algorithm:", stm.alg, " encoding:", stm.enc)
 
 """
     release(stemmer::Stemmer)
@@ -85,10 +86,13 @@ Stem the input with the Stemming algorthm of `stemmer`.
 See also: [`stem_all`](@ref)
 """
 function stem(stemmer::Stemmer, bstr::AbstractString)::String
+    (C_NULL == stemmer.cptr) && error("stemmer has been released")
+    # `String` gives `ccall` a concrete type to convert to a pointer (any `AbstractString` is accepted)
+    str = bstr isa Union{String,SubString{String}} ? bstr : String(bstr)
     sres = ccall((:sb_stemmer_stem, libstemmer),
                 Ptr{UInt8},
                 (Ptr{UInt8}, Ptr{UInt8}, Cint),
-                stemmer.cptr, bstr, sizeof(bstr))
+                stemmer.cptr, str, sizeof(str))
     (C_NULL == sres) && error("error in stemming")
     slen = ccall((:sb_stemmer_length, libstemmer), Cint, (Ptr{Cvoid},), stemmer.cptr)
     bytes = unsafe_wrap(Array, sres, Int(slen), own=false)
