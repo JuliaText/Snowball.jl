@@ -39,3 +39,25 @@ using Test
     @test stem(stmr, [ "The", "fishers", "are", "fishing", "the", "fishes"]) ==
         [ "The", "fisher", "are", "fish", "the", "fish"]
 end
+
+@testset "Fixes" begin
+    @test stemmer_types() isa Vector{String}
+
+    # any AbstractString as input
+    stmr = Stemmer(SubString("xenglish", 2), SubString("UTF_8", 1))
+    @test stmr.alg == "english"
+    @test stem(stmr, SubString("xxfishes", 3)) == "fish"
+    @test stem(stmr, Test.GenericString("fishing")) == "fish"
+    @test stem(stmr, SubString.(["fishers", "fishing"])) == ["fisher", "fish"]
+
+    @test sprint(show, stmr) == "Stemmer algorithm:english encoding:UTF_8"  # no trailing newline
+    @test_throws ErrorException Stemmer("no-such-language")
+    @test_throws ErrorException Stemmer("english", "no-such-encoding")
+
+    # used to crash with a segmentation fault
+    Snowball.release(stmr)
+    @test_throws ErrorException stem(stmr, "fishing")
+    Snowball.release(stmr)  # releasing twice is allowed
+end
+
+include("aqua.jl")
